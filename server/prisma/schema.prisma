@@ -1,0 +1,99 @@
+// Prisma schema — multi-vendor marketplace.
+// SQLite has no native enums; role/status are TEXT with documented value sets (see comments).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// role: ADMIN | VENDOR | USER
+model User {
+  id           String         @id @default(cuid())
+  email        String         @unique
+  passwordHash String
+  name         String
+  role         String         @default("USER")
+  createdAt    DateTime       @default(now())
+
+  vendorProfile VendorProfile?
+  orders        Order[]        @relation("BuyerOrders")
+}
+
+// Tenant entity. One per VENDOR user.
+model VendorProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessName String
+  bio          String   @default("")
+  phone        String   @default("")
+  approved     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  services Service[]
+  orders   Order[]
+}
+
+model Category {
+  id       String    @id @default(cuid())
+  name     String
+  slug     String    @unique
+  services Service[]
+}
+
+model Service {
+  id          String   @id @default(cuid())
+  vendorId    String
+  vendor      VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  categoryId  String
+  category    Category @relation(fields: [categoryId], references: [id])
+  title       String
+  description String   @default("")
+  priceCents  Int
+  durationMin Int      @default(60)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  orders Order[]
+
+  @@index([categoryId])
+  @@index([vendorId])
+}
+
+// status: PENDING | PAID | COMPLETED | CANCELLED
+model Order {
+  id          String   @id @default(cuid())
+  buyerId     String
+  buyer       User     @relation("BuyerOrders", fields: [buyerId], references: [id])
+  serviceId   String
+  service     Service  @relation(fields: [serviceId], references: [id])
+  vendorId    String
+  vendor      VendorProfile @relation(fields: [vendorId], references: [id])
+  status      String   @default("PENDING")
+  amountCents Int
+  scheduledAt DateTime?
+  createdAt   DateTime @default(now())
+
+  transaction Transaction?
+
+  @@index([buyerId])
+  @@index([vendorId])
+}
+
+// Sandbox payment record. provider always MOCK.
+// status: INITIATED | SUCCEEDED | FAILED
+model Transaction {
+  id          String   @id @default(cuid())
+  orderId     String   @unique
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider    String   @default("MOCK")
+  providerRef String
+  status      String   @default("INITIATED")
+  amountCents Int
+  cardLast4   String
+  createdAt   DateTime @default(now())
+}
